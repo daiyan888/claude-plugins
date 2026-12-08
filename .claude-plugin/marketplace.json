@@ -1,0 +1,15 @@
+{
+  "name": "daiyan888",
+  "description": "Claude Code plugins by daiyan888",
+  "owner": {
+    "name": "daiyan888"
+  },
+  "plugins": [
+    {
+      "name": "next-prompt-suggestion",
+      "source": "./plugins/next-prompt-suggestion",
+      "description": "Guesses the user's next prompt after each completed turn: dim text that Tab accepts, or the draft itself.",
+      "license": "MIT"
+    }
+  ]
+}

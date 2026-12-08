@@ -1,0 +1,30 @@
+{
+  "name": "next-prompt-suggestion",
+  "version": "0.2.0",
+  "description": "Guesses the user's next prompt after each completed turn: dim text that Tab accepts, or the draft itself.",
+  "author": {
+    "name": "daiyan888"
+  },
+  "license": "MIT",
+  "userConfig": {
+    "display": {
+      "type": "string",
+      "title": "How the guess appears",
+      "description": "suggest shows the guess dim in the prompt box: Tab (or the right arrow) puts it in the box as the draft, and Enter alone sends nothing. fill writes it into the box as the draft straight away: read it before pressing Enter.",
+      "default": "suggest",
+      "options": ["suggest", "fill"]
+    },
+    "model": {
+      "type": "string",
+      "title": "Guessing model",
+      "description": "Model id (or alias such as sonnet) that makes the guess. Empty uses the session's own model, which reads the conversation from the prompt cache and costs least. Name one to guess on that model even when the session runs on another.",
+      "default": ""
+    },
+    "waitingText": {
+      "type": "string",
+      "title": "Waiting text",
+      "description": "Shown dim in the row above the prompt box while the guess is being made. Empty shows no row.",
+      "default": "正在预测你的下一句…"
+    }
+  }
+}
