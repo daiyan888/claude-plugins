@@ -1,6 +1,6 @@
 {
   "name": "next-prompt-suggestion",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Guesses the user's next prompt after each completed turn: dim text that Tab accepts, or the draft itself.",
   "author": {
     "name": "daiyan888"
@@ -20,11 +20,18 @@
       "description": "Model id (or alias such as sonnet) that makes the guess. Empty uses the session's own model, which reads the conversation from the prompt cache and costs least. Name one to guess on that model even when the session runs on another.",
       "default": ""
     },
+    "effort": {
+      "type": "string",
+      "title": "Guessing effort",
+      "description": "How hard the guessing model thinks. high gives better guesses and takes longer; low is quickest.",
+      "default": "high",
+      "options": ["low", "medium", "high"]
+    },
     "waitingText": {
       "type": "string",
       "title": "Waiting text",
-      "description": "Shown dim in the row above the prompt box while the guess is being made. Empty shows no row.",
-      "default": "正在预测你的下一句…"
+      "description": "Shown dim in the row above the prompt box while the guess is being made. auto follows the language you write in. Empty shows no row.",
+      "default": "auto"
     }
   }
 }

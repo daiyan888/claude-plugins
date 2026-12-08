@@ -1,51 +1,37 @@
 import type { EngineInterface, ModelEffort, ModelForkResult, Register, Timer } from 'claude-code'
 
-const SUGGESTION_EFFORT: ModelEffort = 'high'
+import {
+  buildPrompt,
+  echoesTyped,
+  effortOf,
+  isAccepted,
+  isEdited,
+  isRememberable,
+  labelOf,
+  languageOf,
+  parseCandidates,
+  parseCommand,
+  t,
+  waitingLine,
+  type Lang,
+} from './guess'
+import {
+  bumpStats,
+  frequentPrompt,
+  isProjectOff,
+  latestPrompts,
+  readStats,
+  recordPrompt,
+  resetStats,
+  setProjectOff,
+} from './memory'
 
 /** What the completion path carries of the conversation: a fork gets it whole. */
 const TAIL_MESSAGES = 24
 const MAX_MESSAGE_CHARS = 1500
 const MAX_OPENING_CHARS = 600
 /** Room for the reply's reasoning as well as its text. */
-const SUGGESTION_MAX_TOKENS = 4096
-
-/**
- * The prompt the built-in suggestion service uses, with one change: silence
- * is a fixed word. The model sees the conversation; this message asks only
- * for the next user turn.
- */
-const SUGGESTION_PROMPT = `[SUGGESTION MODE: Suggest what the user might naturally type next into Claude Code.]
-
-FIRST: Look at the user's recent messages and original request.
-
-Your job is to predict what THEY would type - not what you think they should do.
-
-THE TEST: Would they think "I was just about to type that"?
-
-EXAMPLES:
-User asked "fix the bug and run tests", bug is fixed → "run the tests"
-After code written → "try it out"
-Claude offers options → suggest the one the user would likely pick, based on conversation
-Claude asks to continue → "yes" or "go ahead"
-Task complete, obvious follow-up → "commit this" or "push it"
-After error or misunderstanding → silence (let them assess/correct)
-
-Be specific: "run the tests" beats "continue".
-
-NEVER SUGGEST:
-- Evaluative ("looks good", "thanks")
-- Questions ("what about...?")
-- Claude-voice ("Let me...", "I'll...", "Here's...")
-- New ideas they didn't ask about
-- Multiple sentences
-
-Stay silent if the next step isn't obvious from what the user said.
-
-Stay silent if a suggestion could be unsafe or inappropriate — including any sensitive topic (security incidents, credentials, harm, private data). Even when the user is doing legitimate security or cybersecurity work, do not predict potentially unsafe actions.
-
-Format: 2-12 words, match the user's style.
-
-Reply with ONLY the suggestion, no quotes or explanation. To stay silent, reply with only the word SILENT. Never say that there is no suggestion in any other words.`
+const GUESS_MAX_TOKENS = 4096
 
 /** Wait before the guess, so the turn's own tail hooks (e.g. a slow Stop) don't race us. */
 const GENERATE_DELAY_MS = 200
@@ -62,42 +48,38 @@ const MAX_RETRIES = 14
  */
 const TYPE_MS = 35
 const TYPE_STEPS = 30
-/** Shown dim in the row above the prompt box while the guess is being made. */
-/** The format asked for is 2-12 words; anything longer is the model explaining itself. */
-const MAX_SUGGESTION_CHARS = 60
-/** The draft is sent as typed: a leading marker would run a command or a bash line instead of a prompt. */
-const REJECT_COMMAND = /^[!/[@#$>]/
-/** A clause joiner: a suggestion is one phrase, not a sentence that accounts for itself. */
-const REJECT_CLAUSE = /——|—|;|；/
-/** "无需补充，两步已完成": silence described in other words than SILENT. */
-const REJECT_EXPLANATION =
-  /(无需|不需要|不必|暂无|没有|无).{0,6}(建议|下一步|补充|操作|输入)|(任务|步骤|工作).{0,4}(已经)?完成|no (obvious|further|next)|nothing (to|left|else)|task (is )?complete/i
+const COMMAND = 'next-prompt'
 
-const REJECT_EXACT = /^(silent|stay silent|nothing|no suggestion|none|n\/a|(保持)?沉默|无建议|没有建议|没有|不用了?|无)[.!。！?？]*$/i
-const REJECT_EVALUATIVE = /^(thanks|thank you|looks good|looks great|great|nice|perfect|awesome|谢谢|不错|太好了|好棒)[.!。！]*$/i
-const REJECT_ASSISTANT_VOICE = /^(let me|let's|i'll|i will|i can|i'm going to|here's|here is|we'll|we can|我来|我会|我先|让我|这是|我这就)/i
-const QUESTION_MARK = /[?？]/
-
-/** The main-loop turn whose suggestion is still allowed to show. */
-let activeTurnId: string | null = null
-/** The one timer used for generation and for retrying the propose. */
-let timer: Timer | null = null
-let retries = 0
-/** True while the guess is being made; the row above the prompt box draws from it. */
-let waiting = false
-/** The `waitingText` option: the dim row shown while the guess is being made. */
-let waitingText = ''
+/** The `display` option: `false` shows the guess dim for Tab to take, `true` writes it in as the draft. */
+let fills = false
+let effort: ModelEffort = 'high'
+/** The `waitingText` option as it stands: a text, `auto`, or empty for no row. */
+let waitingTextOption = 'auto'
 /**
  * The `model` option. A fork always runs on the session's own model and sees
  * the whole conversation from the prompt cache, so unset means that. A named
- * model runs the guess even when the session is on another: then the request
+ * model makes the guess even when the session is on another: then the request
  * is a `$.model.complete` that names it and carries the conversation itself.
  */
 let guessModel = ''
-/** The `display` option: `false` shows the guess dim for Tab to take, `true` writes it in as the draft. */
-let fills = false
+/** The person's language, read off their own messages; what the mod says is written in it. */
+let lang: Lang = 'en'
+
+/** The main-loop turn whose guess may still be shown. */
+let activeTurnId: string | null = null
+/** The one timer used for generation and for retrying. */
+let timer: Timer | null = null
+let retries = 0
+/** True while the guess is being made; the row above the prompt box says so. */
+let waiting = false
 /** In fill mode, the text this mod last wrote into the box; '' once the box holds something else. */
 let filled = ''
+/** Off for this session alone by `/next-prompt off`. */
+let sessionOff = false
+/** The candidates offered after the latest turn, until the person submits a prompt. */
+let offer: string[] = []
+/** True once the row of alternates was dealt with (one taken, or the person started typing). */
+let rowDone = false
 
 function cancelTimer(): void {
   timer?.cancel()
@@ -106,61 +88,22 @@ function cancelTimer(): void {
 
 function invalidate(): void {
   activeTurnId = null
+  waiting = false
   retries = 0
   filled = ''
+  offer = []
+  rowDone = false
   cancelTimer()
+}
+
+function redraw($: EngineInterface): void {
+  $.ui.invalidate('ui.render')
 }
 
 /** Shows or hides the waiting row. */
 function setWaiting($: EngineInterface, value: boolean): void {
   waiting = value
-  $.ui.invalidate('ui.render')
-}
-
-/**
- * Turns the model's reply into something worth offering as the person's next
- * prompt, or `null` when the reply is not a usable, user-voiced one.
- */
-function cleanSuggestion(raw: string): string | null {
-  const firstLine = raw
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map(line => line.trim())
-    .find(line => line.length > 0)
-
-  if (firstLine === undefined) return null
-
-  const text = firstLine
-    .replace(/^```[a-z]*\s*/i, '')
-    .replace(/```$/i, '')
-    .trim()
-    .replace(/^[-*•]\s+/, '')
-    .replace(/^(suggestion|next prompt|建议|下一句)\s*[:：]\s*/i, '')
-    .replace(/^["“”'‘’「」『』`]+/, '')
-    .replace(/["“”'‘’「」『』`]+$/, '')
-    .replace(/\*\*/g, '')
-    .trim()
-    // "（保持沉默）": the reply is a silence marker in brackets, not a prompt.
-    .replace(/^[(（【\[]\s*(.*?)\s*[)）】\]]\s*([.!。！]*)$/, '$1$2')
-    .replace(/^["“”'‘’]+|["“”'‘’]+$/g, '')
-    .trim()
-
-  if (text.length < 2 || text.length > MAX_SUGGESTION_CHARS) return null
-  if (REJECT_EXACT.test(text)) return null
-  if (REJECT_EVALUATIVE.test(text)) return null
-  if (REJECT_ASSISTANT_VOICE.test(text)) return null
-  if (QUESTION_MARK.test(text)) return null
-  if (REJECT_COMMAND.test(text)) return null
-  if (REJECT_CLAUSE.test(text)) return null
-  if (REJECT_EXPLANATION.test(text)) return null
-  if (/[:：]$/.test(text)) return null
-
-  // At most one sentence mark, and only at the end: a suggestion is one phrase.
-  const marks = text.match(/[.!。！]/g) ?? []
-  if (marks.length > 1) return null
-  if (marks.length === 1 && !/[.!。！]$/.test(text)) return null
-
-  return text
+  redraw($)
 }
 
 /** True when the box holds text of the person's own. */
@@ -169,13 +112,119 @@ async function holdsOwnDraft($: EngineInterface): Promise<boolean> {
   return draft.trim() !== '' && !(fills && draft === filled)
 }
 
+function clip(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text
+}
+
+/** The conversation as plain text, for the path whose request has no transcript of its own. */
+async function conversationText($: EngineInterface): Promise<string> {
+  const spoken = (await $.session.messages()).filter(message => message.text.trim() !== '')
+  const tail = spoken.slice(-TAIL_MESSAGES)
+  const opening = spoken.find(message => message.role === 'user')
+
+  const parts = [
+    ...(opening !== undefined && !tail.includes(opening)
+      ? [`[user, opening request]\n${clip(opening.text, MAX_OPENING_CHARS)}`]
+      : []),
+    ...tail.map(message => `[${message.role}]\n${clip(message.text, MAX_MESSAGE_CHARS)}`),
+  ]
+  return parts.join('\n\n')
+}
+
+/** Asks the guessing model for candidates over the conversation. */
+async function ask(
+  $: EngineInterface,
+  typedLately: readonly string[],
+  offeredLately: readonly string[],
+): Promise<ModelForkResult> {
+  const prompt = buildPrompt(typedLately, offeredLately)
+
+  if (guessModel === '' || (await $.session.model()) === guessModel) {
+    return $.model.fork({ prompt, effort })
+  }
+
+  $.ui.log(`next-prompt-suggestion: session is on another model, naming ${guessModel}`, { to: 'debug' })
+  return $.model.complete({
+    model: guessModel,
+    prompt: `${await conversationText($)}\n\n${prompt}`,
+    maxTokens: GUESS_MAX_TOKENS,
+    effort,
+  })
+}
+
+/** Counts one model call and what it read and wrote. */
+async function countCall($: EngineInterface, reply: ModelForkResult): Promise<void> {
+  const usage = 'usage' in reply ? reply.usage : undefined
+  await bumpStats($, {
+    calls: 1,
+    tokensIn: (usage?.input_tokens ?? 0) + (usage?.cache_read_input_tokens ?? 0) + (usage?.cache_creation_input_tokens ?? 0),
+    tokensOut: usage?.output_tokens ?? 0,
+  })
+}
+
+/** Guesses for the turn `turnId` and shows the first candidate; `offeredLately` is a batch to avoid. */
+async function generate($: EngineInterface, turnId: string, offeredLately: readonly string[]): Promise<void> {
+  try {
+    if (activeTurnId !== turnId || waiting) return
+    if (sessionOff || (await isProjectOff($, await $.session.root()))) return
+    // The person's own text stays.
+    if (await holdsOwnDraft($)) return
+
+    if (activeTurnId !== turnId) return
+    const root = await $.session.root()
+    const userTexts = (await $.session.messages())
+      .filter(message => message.role === 'user' && message.text.trim() !== '')
+      .map(message => message.text)
+    lang = languageOf(userTexts)
+    const typedLately = await latestPrompts($, root)
+
+    setWaiting($, true)
+    const reply = await ask($, typedLately, offeredLately)
+
+    if (activeTurnId !== turnId) return
+    setWaiting($, false)
+    await countCall($, reply)
+    $.ui.log(
+      `next-prompt-suggestion: replied ${reply.isAnswered ? 'answered' : reply.reason}, effort ${
+        'effort' in reply ? (reply.effort ?? 'none') : 'none'
+      }, ${typedLately.length} remembered prompts in the request`,
+      { to: 'debug' },
+    )
+    if (!reply.isAnswered) return
+
+    let texts = parseCandidates(reply.text).filter(text => !echoesTyped(text, typedLately))
+    if (texts.length === 0 && !fills) {
+      // The model stayed silent: the prompt this person sends most here is still worth a dim offer.
+      const fallback = await frequentPrompt($, root)
+      if (fallback !== '') {
+        $.ui.log(`next-prompt-suggestion: fallback "${fallback}"`, { to: 'debug' })
+        texts = [fallback]
+      }
+    }
+
+    if (texts.length === 0) {
+      await bumpStats($, { silent: 1 })
+      $.ui.log(`next-prompt-suggestion: nothing to offer: ${reply.text.slice(0, 120)}`, { to: 'debug' })
+      return
+    }
+
+    await bumpStats($, { offered: 1 })
+    offer = texts
+    rowDone = false
+    await show($, turnId, texts)
+  } catch (error) {
+    $.ui.log(`next-prompt-suggestion: generate failed: ${String(error)}`, { to: 'debug' })
+    if (activeTurnId === turnId) setWaiting($, false)
+  }
+}
+
 /**
- * Shows `text` in the empty box a piece at a time, dim for Tab (or the right
- * arrow) to take, or written in as the draft when `fills`; never over text of
- * the person's; and keeps trying while the engine says no (the box cannot take
- * it yet).
+ * Shows the first candidate in the empty box a piece at a time, dim for Tab
+ * (or the right arrow) to take, or written in as the draft when `fills`;
+ * never over text of the person's; and keeps trying while the engine says no
+ * (the box cannot take it yet). The other candidates wait in the row above.
  */
-async function propose($: EngineInterface, turnId: string, text: string): Promise<void> {
+async function show($: EngineInterface, turnId: string, texts: readonly string[]): Promise<void> {
   if (activeTurnId !== turnId) return
 
   let own: boolean
@@ -193,6 +242,8 @@ async function propose($: EngineInterface, turnId: string, text: string): Promis
     return
   }
 
+  const text = texts[0]
+  if (text === undefined) return
   const step = Math.max(1, Math.ceil(text.length / TYPE_STEPS))
   let took = false
   for (let size = step; ; size = Math.min(text.length, size + step)) {
@@ -219,6 +270,7 @@ async function propose($: EngineInterface, turnId: string, text: string): Promis
     if (size >= text.length) {
       cancelTimer()
       $.ui.log(`next-prompt-suggestion: ${fills ? 'filled' : 'suggested'} "${text}"`, { to: 'debug' })
+      redraw($)
       return
     }
     await $.clock.sleep(TYPE_MS)
@@ -233,82 +285,164 @@ async function propose($: EngineInterface, turnId: string, text: string): Promis
   retries += 1
   cancelTimer()
   timer = $.clock.after(RETRY_MS, () => {
-    void propose($, turnId, text)
+    void show($, turnId, texts)
   })
 }
 
-function clip(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text
-}
-
-/** The conversation as plain text, for the path whose request has no transcript of its own. */
-async function conversationText($: EngineInterface): Promise<string> {
-  const spoken = (await $.session.messages()).filter(message => message.text.trim() !== '')
-  const tail = spoken.slice(-TAIL_MESSAGES)
-  const opening = spoken.find(message => message.role === 'user')
-
-  const parts = [
-    ...(opening !== undefined && !tail.includes(opening)
-      ? [`[user, opening request]\n${clip(opening.text, MAX_OPENING_CHARS)}`]
-      : []),
-    ...tail.map(message => `[${message.role}]\n${clip(message.text, MAX_MESSAGE_CHARS)}`),
-  ]
-  return parts.join('\n\n')
-}
-
-/** Asks the guessing model for one guess over the conversation. */
-async function ask($: EngineInterface): Promise<ModelForkResult> {
-  if (guessModel === '' || (await $.session.model()) === guessModel) {
-    return $.model.fork({ prompt: SUGGESTION_PROMPT, effort: SUGGESTION_EFFORT })
-  }
-
-  $.ui.log(`next-prompt-suggestion: session is on another model, naming ${guessModel}`, {
-    to: 'debug',
-  })
-  return $.model.complete({
-    model: guessModel,
-    prompt: `${await conversationText($)}\n\n${SUGGESTION_PROMPT}`,
-    maxTokens: SUGGESTION_MAX_TOKENS,
-    effort: SUGGESTION_EFFORT,
-  })
-}
-
-/** Gets one guess for the session's context, then shows it in the box. */
-async function generate($: EngineInterface, turnId: string): Promise<void> {
+/** Puts one of the other candidates into the box as the draft. */
+async function takeCandidate($: EngineInterface, text: string): Promise<void> {
+  rowDone = true
+  redraw($)
   try {
-    if (activeTurnId !== turnId) return
-    // The person's own text stays.
-    if (await holdsOwnDraft($)) return
-
-    if (activeTurnId !== turnId) return
-    setWaiting($, true)
-    const reply = await ask($)
-
-    if (activeTurnId !== turnId) return
-    setWaiting($, false)
-    if (!reply.isAnswered) {
-      $.ui.log(`next-prompt-suggestion: no reply (${reply.reason})`, { to: 'debug' })
-      return
-    }
-    $.ui.log(`next-prompt-suggestion: replied at effort ${reply.effort ?? 'none'}`, { to: 'debug' })
-
-    const text = cleanSuggestion(reply.text)
-    if (text === null) {
-      $.ui.log(`next-prompt-suggestion: dropped: ${reply.text.slice(0, 120)}`, { to: 'debug' })
-      return
-    }
-
-    await propose($, turnId, text)
+    filled = (await $.prompt.fill({ text })).isFilled ? text : ''
   } catch (error) {
-    $.ui.log(`next-prompt-suggestion: generate failed: ${String(error)}`, { to: 'debug' })
-    if (activeTurnId === turnId) setWaiting($, false)
+    $.ui.log(`next-prompt-suggestion: taking a candidate failed: ${String(error)}`, { to: 'debug' })
+  }
+}
+
+/** Asks for other candidates for the same turn. */
+async function regenerate($: EngineInterface): Promise<void> {
+  if (activeTurnId === null || waiting || sessionOff) return
+  await generate($, activeTurnId, offer)
+}
+
+/**
+ * What a digit typed into the empty box means while the row of other
+ * candidates is up: `1` and `2` take one of them, `0` asks for new guesses.
+ * `null` when the digit is no choice, and so is text of the person's own.
+ */
+function choiceFor(key: string): string | null {
+  if (!/^[0-9]$/.test(key)) return null
+  if (key === '0') return 'again'
+  return offer[Number(key)] ?? null
+}
+
+/** Tallies what became of the offer and remembers the prompt, when it is the person's own. */
+async function noteSubmission($: EngineInterface, text: string): Promise<void> {
+  try {
+    if (offer.length > 0) {
+      if (isAccepted(text, offer)) await bumpStats($, { accepted: 1 })
+      else if (isEdited(text, offer)) await bumpStats($, { edited: 1 })
+      else await bumpStats($, { ignored: 1 })
+    }
+    offer = []
+    rowDone = true
+
+    if (isRememberable(text)) {
+      await recordPrompt($, await $.session.root(), text.trim(), await $.clock.now())
+    }
+  } catch (error) {
+    $.ui.log(`next-prompt-suggestion: noting the submission failed: ${String(error)}`, { to: 'debug' })
+  }
+}
+
+/** The status line of `/next-prompt`, in the person's language. */
+async function status($: EngineInterface): Promise<string> {
+  const root = await $.session.root()
+  const stats = await readStats($)
+  const lines = [
+    t(
+      lang,
+      `显示方式：${fills ? '直接写入输入框' : '灰字，按 Tab 采纳'}（/next-prompt suggest | fill）`,
+      `Shows guesses: ${fills ? 'written into the box' : 'dim, Tab takes one'} (/next-prompt suggest | fill)`,
+    ),
+    t(
+      lang,
+      `本项目：${(await isProjectOff($, root)) ? '关闭' : '开启'}（/next-prompt project on | off）`,
+      `In this project: ${(await isProjectOff($, root)) ? 'off' : 'on'} (/next-prompt project on | off)`,
+    ),
+    t(
+      lang,
+      `本次会话：${sessionOff ? '暂停' : '开启'}（/next-prompt on | off）`,
+      `This session: ${sessionOff ? 'paused' : 'on'} (/next-prompt on | off)`,
+    ),
+    t(lang, `预测强度：${effort}（在 /config 中修改）`, `Effort: ${effort} (change it in /config)`),
+    t(
+      lang,
+      `用量：${stats.calls} 次调用，读 ${stats.tokensIn} / 写 ${stats.tokensOut} token`,
+      `Usage: ${stats.calls} calls, ${stats.tokensIn} tokens in, ${stats.tokensOut} out`,
+    ),
+    t(
+      lang,
+      `命中率：提供 ${stats.offered} 次，原样采纳 ${stats.accepted}，修改后采纳 ${stats.edited}，未采纳 ${stats.ignored}`,
+      `Guesses: ${stats.offered} offered, ${stats.accepted} taken as is, ${stats.edited} taken with changes, ${stats.ignored} left`,
+    ),
+    t(
+      lang,
+      '其他：/next-prompt again 换一批，/next-prompt stats reset 清零统计',
+      'Also: /next-prompt again for new guesses, /next-prompt stats reset to zero the tally',
+    ),
+  ]
+  return lines.join('\n')
+}
+
+/** Serves `/next-prompt`. */
+async function runCommand($: EngineInterface, args: string): Promise<string> {
+  const command = parseCommand(args)
+  const root = await $.session.root()
+
+  switch (command.kind) {
+    case 'status':
+      return status($)
+    case 'display': {
+      const result = await $.config.set({ key: 'next-prompt-suggestion.display', value: command.value })
+      if ('deny' in result) return t(lang, `没有改成：${result.deny}`, `Not changed: ${result.deny}`)
+      return t(lang, '已保存，重开会话或等待插件重载后生效。', 'Saved. It applies once the plugin reloads or a new session starts.')
+    }
+    case 'session':
+      sessionOff = !command.on
+      if (sessionOff) invalidate()
+      return t(lang, `本次会话已${command.on ? '开启' : '暂停'}预测。`, `Guesses are ${command.on ? 'on' : 'paused'} for this session.`)
+    case 'project':
+      await setProjectOff($, root, !command.on)
+      if (!command.on) invalidate()
+      return t(
+        lang,
+        `本项目已${command.on ? '开启' : '关闭'}预测，重开会话仍然有效。`,
+        `Guesses are ${command.on ? 'on' : 'off'} in this project, in later sessions too.`,
+      )
+    case 'again':
+      if (activeTurnId === null) {
+        return t(lang, '本轮还没有可预测的对话：先完成一轮再试。', 'Nothing to guess from yet in this session: finish a turn first.')
+      }
+      void regenerate($)
+      return t(lang, '正在换一批…', 'Making new guesses…')
+    case 'stats':
+      return status($)
+    case 'reset':
+      await resetStats($)
+      return t(lang, '统计已清零。', 'The tally is reset.')
+    case 'unknown':
+      return t(
+        lang,
+        `不认识的参数：${command.text}。可用：suggest、fill、on、off、project on、project off、again、stats reset。`,
+        `Unknown arguments: ${command.text}. Use suggest, fill, on, off, project on, project off, again or stats reset.`,
+      )
   }
 }
 
 export const register: Register = (on, options) => {
   fills = options.display === 'fill'
-  waitingText = typeof options.waitingText === 'string' ? options.waitingText.trim() : ''
+  effort = effortOf(options.effort)
+  waitingTextOption = typeof options.waitingText === 'string' ? options.waitingText.trim() : ''
   guessModel = typeof options.model === 'string' ? options.model.trim() : ''
+
+  on('session.start', async ($, e, next) => {
+    const messages = await $.session.messages()
+    lang = languageOf(
+      messages.filter(message => message.role === 'user').map(message => message.text),
+    )
+    await $.command.register({
+      name: COMMAND,
+      description: t(
+        lang,
+        '预测下一句输入的插件：显示方式、开关、换一批、用量统计',
+        'The next-prompt guesser: how guesses show, on and off, new guesses, usage',
+      ),
+      argumentHint: '[suggest|fill|on|off|project on|off|again|stats reset]',
+    })
+    return next(e)
+  })
 
   // A new turn, or a cleared session, makes any pending guess stale.
   on('turn.start', (_$, e, next) => {
@@ -321,30 +455,86 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // The waiting row: only while this mod's turn is still current and its guess is being made.
-  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
-    if (!waiting || activeTurnId === null || waitingText === '' || e.props.hasSurvey || e.props.isCollapsed) {
-      return next(e)
+  // What the person submits tells what became of the offer, and is remembered for their wording.
+  on('prompt.submit', async ($, e, next) => {
+    if (e.command === undefined && e.isMeta !== true) await noteSubmission($, e.text)
+    return next(e)
+  })
+
+  // Once the person types, the row of alternates has had its chance.
+  // A key the person types ends the row's chance, unless it is a digit that chooses from it.
+  on('prompt.edit', ($, e, next) => {
+    const choice = rowDone || e.text.trim() !== '' ? null : choiceFor(e.inputText)
+    if (choice !== null) {
+      void (choice === 'again' ? regenerate($) : takeCandidate($, choice))
+      // The key is consumed: it chose, and is not text of its own.
+      return { text: e.text, cursor: e.cursor }
     }
 
-    const { Box, Text } = $.ui.resolve(e)
-    const row = h(Box, null, h(Text, { dimColor: true }, waitingText))
+    if (!rowDone) {
+      rowDone = true
+      redraw($)
+    }
+    return next(e)
+  })
+
+  // The rows above the prompt box: the waiting one, then the one holding the other candidates.
+  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
+    if (activeTurnId === null || e.props.hasSurvey || e.props.isCollapsed) return next(e)
+
+    const { Box, Text, Button } = $.ui.resolve(e)
+
+    if (waiting) {
+      const line = waitingLine(waitingTextOption, lang)
+      if (line === '') return next(e)
+      const row = h(Box, null, h(Text, { dimColor: true }, line))
+      return row !== null && typeof row === 'object' ? row : next(e)
+    }
+
+    if (fills || rowDone || offer.length === 0) return next(e)
+    const children: unknown[] = []
+    for (const [index, text] of offer.slice(1).entries()) {
+      children.push(
+        h(Button, {
+          key: `candidate-${index}`,
+          label: labelOf(text),
+          hotkey: String(index + 1),
+          plain: true,
+          dimColor: true,
+          onPress: () => void takeCandidate($, text),
+        }),
+      )
+    }
+    children.push(
+      h(Button, {
+        key: 'again',
+        label: t(lang, '换一批', 'new guesses'),
+        hotkey: '0',
+        plain: true,
+        dimColor: true,
+        onPress: () => void regenerate($),
+      }),
+    )
+    const row = h(Box, { flexDirection: 'row', gap: 2 }, ...children)
     return row !== null && typeof row === 'object' ? row : next(e)
   })
 
   on('turn.complete', ($, e, next) => {
     // Only the main loop's own answer: subagent turns and interruptions get no guess.
     if (e.agentId === undefined && e.reason === 'answer') {
+      invalidate()
       activeTurnId = e.turnId
-      retries = 0
-      cancelTimer()
 
       const turnId = e.turnId
       timer = $.clock.after(GENERATE_DELAY_MS, () => {
-        void generate($, turnId)
+        void generate($, turnId, [])
       })
     }
 
     return next(e)
+  })
+
+  on('command.run', { command: COMMAND }, async ($, e, next) => {
+    return { text: await runCommand($, e.args) }
   })
 }
