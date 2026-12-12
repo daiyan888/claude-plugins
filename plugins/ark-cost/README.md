@@ -13,8 +13,12 @@ discount. This matches pay-as-you-go and over-quota postpaid billing, which are
 the same list prices. By default it adds a dim line to the transcript:
 
 ```
-费用：本轮 ¥0.0123 ｜ 累计 ¥0.4567 ｜ deepseek-v4-1-flash（入 12.3k · 缓存 45.6k · 出 0.8k）
+本轮 ¥0.0123 ｜ 累计 ¥0.4567 ｜ deepseek-v4-1-flash（入 12.3k · 缓存 45.6k · 出 0.8k）
 ```
+
+Claude Code prefixes every plugin `$.ui.log` row in the transcript with the
+plugin's name (`ark-cost: 本轮 …`); the plugin cannot turn that label off.
+The text above is what the plugin writes.
 
 Subagents' turns count toward the session total but do not print their own line.
 Unknown models show their token counts and are not counted.

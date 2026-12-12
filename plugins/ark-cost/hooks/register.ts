@@ -133,8 +133,8 @@ function turnLine(
 
   return t(
     l,
-    `费用：本轮 ${spent}${summed} ｜ ${name}${tokens}`,
-    `Cost: this turn ${spent}${summed} | ${name}${tokens}`,
+    `本轮 ${spent}${summed} ｜ ${name}${tokens}`,
+    `This turn ${spent}${summed} | ${name}${tokens}`,
   )
 }
 
