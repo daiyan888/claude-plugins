@@ -1,0 +1,39 @@
+{
+  "name": "ark-cost",
+  "version": "0.1.0",
+  "description": "Shows what each turn costs on Volcengine Ark, priced from the Ark price list, with a session total.",
+  "author": {
+    "name": "daiyan888"
+  },
+  "license": "MIT",
+  "userConfig": {
+    "display": {
+      "type": "string",
+      "title": "How the cost appears",
+      "description": "log adds a dim line to the transcript after each turn; toast shows a short pop-up; status keeps the latest line in the status line; off shows nothing but still counts.",
+      "default": "log",
+      "options": ["log", "toast", "status", "off"]
+    },
+    "tokens": {
+      "type": "string",
+      "title": "Token details",
+      "description": "on adds input, cache and output token counts to the line; off shows only the money.",
+      "default": "on",
+      "options": ["on", "off"]
+    },
+    "cumulative": {
+      "type": "string",
+      "title": "Show the session total",
+      "description": "on adds the session total beside the turn's cost; off shows the turn alone. The total counts from the moment this plugin loaded.",
+      "default": "on",
+      "options": ["on", "off"]
+    },
+    "language": {
+      "type": "string",
+      "title": "Language",
+      "description": "auto follows the language you write in; zh or en force it.",
+      "default": "auto",
+      "options": ["auto", "zh", "en"]
+    }
+  }
+}

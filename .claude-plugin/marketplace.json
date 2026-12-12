@@ -10,6 +10,12 @@
       "source": "./plugins/next-prompt-suggestion",
       "description": "Guesses the user's next prompt after each completed turn: dim text that Tab accepts, or the draft itself.",
       "license": "MIT"
+    },
+    {
+      "name": "ark-cost",
+      "source": "./plugins/ark-cost",
+      "description": "Shows what each turn costs on Volcengine Ark, priced from the Ark price list, with a session total.",
+      "license": "MIT"
     }
   ]
 }
