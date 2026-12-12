@@ -11,7 +11,7 @@ import {
 } from './pricing'
 import { languageOf, t, type Lang } from './text'
 
-type Display = 'log' | 'toast' | 'status' | 'off'
+type Display = 'band' | 'log' | 'toast' | 'status' | 'off'
 
 const COMMAND = 'ark-cost'
 
@@ -28,6 +28,8 @@ let recentUser: string[] = []
 /** Off for this session alone by `/ark-cost off`; costs still accumulate. */
 let sessionOff = false
 let last = { cny: 0, model: '', at: 0, priced: true }
+/** The latest turn's line, for the row above the prompt (`display: band`). */
+let bandText = ''
 
 /** Per-turn totals recorded request by request, so each keeps its own band and model. */
 type StepTotal = {
@@ -87,6 +89,20 @@ function currentLang(): Lang {
 }
 
 function emit($: EngineInterface, text: string): void {
+  const onBand = display === 'band' && !sessionOff
+
+  if (onBand) {
+    bandText = text
+    $.ui.invalidate('ui.render')
+
+    return
+  }
+
+  if (bandText !== '') {
+    bandText = ''
+    $.ui.invalidate('ui.render')
+  }
+
   if (sessionOff || display === 'off') {
     if (display === 'status') {
       $.ui.status(undefined)
@@ -135,6 +151,26 @@ function turnLine(
     l,
     `本轮 ${spent}${summed} ｜ ${name}${tokens}`,
     `This turn ${spent}${summed} | ${name}${tokens}`,
+  )
+}
+
+/** The compact line for the row above the prompt: no token details. */
+function bandLine(
+  cny: number,
+  model: string,
+  accumulated: number,
+  isPriced: boolean,
+): string {
+  const l = currentLang()
+  const spent = isPriced ? formatYuan(cny) : t(l, '未收录', 'not priced')
+  const summed = showTotal
+    ? t(l, ` ｜ 累计 ${formatYuan(accumulated)}`, ` | total ${formatYuan(accumulated)}`)
+    : ''
+
+  return t(
+    l,
+    `本轮 ${spent}${summed} ｜ ${displayModel(model)}`,
+    `This turn ${spent}${summed} | ${displayModel(model)}`,
   )
 }
 
@@ -222,9 +258,15 @@ async function runCommand($: EngineInterface, args: string): Promise<string> {
 }
 
 export const register: Register = (on, options) => {
-  const shown = String(options.display ?? 'log')
+  const shown = String(options.display ?? 'band')
   display =
-    shown === 'toast' || shown === 'status' || shown === 'off' ? shown : 'log'
+    shown === 'band' ||
+    shown === 'log' ||
+    shown === 'toast' ||
+    shown === 'status' ||
+    shown === 'off'
+      ? shown
+      : 'band'
   showTokens = options.tokens !== 'off'
   showTotal = options.cumulative !== 'off'
 
@@ -336,9 +378,36 @@ export const register: Register = (on, options) => {
 
     const accumulated = await read($, total)
     last = { cny, model, at, priced: isPriced }
-    emit($, turnLine(cny, model, usage, accumulated, isPriced))
+    const shown =
+      display === 'band'
+        ? bandLine(cny, model, accumulated, isPriced)
+        : turnLine(cny, model, usage, accumulated, isPriced)
+    emit($, shown)
 
     return result
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const rest = await next(e)
+    const isQuiet =
+      display !== 'band' ||
+      sessionOff ||
+      bandText === '' ||
+      e.props.hasSurvey ||
+      e.props.isCollapsed
+
+    if (isQuiet) {
+      return rest
+    }
+
+    const { Box, Text } = $.ui.resolve(e)
+
+    return (
+      <Box flexDirection="column">
+        {rest}
+        <Text dimColor>{bandText}</Text>
+      </Box>
+    )
   })
 
   on('session.end', ($, e, next) => {

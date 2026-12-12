@@ -10,15 +10,16 @@ separately against the Ark list in CNY per million tokens. A request that
 finishes inside a DeepSeek-V4.1-Flash peak window is priced at the peak rate
 even when the rest of the turn is idle; the economy edition keeps the 20%
 discount. This matches pay-as-you-go and over-quota postpaid billing, which are
-the same list prices. By default it adds a dim line to the transcript:
+the same list prices. By default it keeps the latest turn in a dim row above the
+prompt, with no plugin-name prefix:
 
 ```
-本轮 ¥0.0123 ｜ 累计 ¥0.4567 ｜ deepseek-v4-1-flash（入 12.3k · 缓存 45.6k · 出 0.8k）
+本轮 ¥0.0123 ｜ 累计 ¥0.4567 ｜ deepseek-v4-1-flash
 ```
 
-Claude Code prefixes every plugin `$.ui.log` row in the transcript with the
-plugin's name (`ark-cost: 本轮 …`); the plugin cannot turn that label off.
-The text above is what the plugin writes.
+`display: log` instead appends a dim transcript line with the full token
+breakdown; Claude Code prefixes every plugin `$.ui.log` row with the plugin's
+name (`ark-cost: 本轮 …`), and the plugin cannot turn that label off.
 
 Subagents' turns count toward the session total but do not print their own line.
 Unknown models show their token counts and are not counted.
@@ -32,9 +33,9 @@ In Claude Code:
 /plugin install ark-cost@daiyan888
 ```
 
-The options are in `/config`: how the cost appears (`log`, `toast`, `status`,
-`off`), whether token details and the session total are shown, and the language
-(`auto` follows the language you write in). `/ark-cost` shows the session total
+The options are in `/config`: how the cost appears (`band`, `log`, `toast`,
+`status`, `off`), whether token details and the session total are shown, and the
+language (`auto` follows the language you write in). `/ark-cost` shows the session total
 and the latest turn, resets the total, and pauses or resumes the line for the
 session.
 

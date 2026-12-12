@@ -20,7 +20,10 @@ const turn = (turnId: string) => ({
 const IDLE = Date.parse('2026-12-14T20:00:00+08:00')
 const PEAK = Date.parse('2026-12-14T10:00:00+08:00')
 
-test('每轮结束追加一行费用，并把本轮计入累计', async ($, on) => {
+test(
+  '每轮结束追加一行费用，并把本轮计入累计',
+  { options: { display: 'log' } },
+  async ($, on) => {
   on('turn.complete', () => ({ text: 'ok' }))
   on('clock.now', () => ({ value: IDLE }))
 
@@ -40,7 +43,10 @@ test('每轮结束追加一行费用，并把本轮计入累计', async ($, on) 
   expect(lines[1]).toContain('deepseek-v4-1-flash')
 })
 
-test('子代理的回合不单独输出可见费用行', async ($, on) => {
+test(
+  '子代理的回合不单独输出可见费用行',
+  { options: { display: 'log' } },
+  async ($, on) => {
   on('turn.complete', () => ({ text: 'ok' }))
   on('clock.now', () => ({ value: IDLE }))
 
@@ -96,7 +102,10 @@ test(
   },
 )
 
-test('每个请求按自己的完成时间计价，而不是整轮按回合结束时间', async ($, on) => {
+test(
+  '每个请求按自己的完成时间计价，而不是整轮按回合结束时间',
+  { options: { display: 'log' } },
+  async ($, on) => {
   const times = [PEAK, IDLE]
   on('clock.now', () => ({ value: times.shift() ?? IDLE }))
   on('turn.step', async function* (_, e) {
@@ -135,3 +144,33 @@ test('每个请求按自己的完成时间计价，而不是整轮按回合结�
   expect(lines[0]).toContain('本轮 ¥4.20')
   expect(lines[0]).toContain('累计 ¥4.20')
 })
+
+test(
+  'band 模式把最近一轮画在提示框上方',
+  { options: { display: 'band' } },
+  async ($, on) => {
+    on('turn.complete', () => ({ text: 'ok' }))
+    on('clock.now', () => ({ value: IDLE }))
+
+    await $.turn.complete(turn('t-band'))
+
+    const ui = await $.ui.mount({
+      plugin: 'ark-cost',
+      component: 'AbovePrompt',
+      surface: 'terminal',
+      props: {
+        hasSurvey: false,
+        isCollapsed: false,
+        isWorking: false,
+        maxRows: 2,
+        bodyColumns: 80,
+        scroll: { offset: 0, bodyRows: 2 },
+        view: {},
+      },
+    })
+
+    const row = await ui.find({ type: 'Text', text: /本轮 ¥1\.40/ })
+    expect(row?.text).toContain('累计 ¥1.40')
+    await ui.unmount()
+  },
+)

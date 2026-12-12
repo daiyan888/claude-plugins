@@ -1,6 +1,6 @@
 {
   "name": "ark-cost",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Shows what each turn costs on Volcengine Ark, priced from the Ark price list, with a session total.",
   "author": {
     "name": "daiyan888"
@@ -10,9 +10,9 @@
     "display": {
       "type": "string",
       "title": "How the cost appears",
-      "description": "log adds a dim line to the transcript after each turn; toast shows a short pop-up; status keeps the latest line in the status line; off shows nothing but still counts.",
-      "default": "log",
-      "options": ["log", "toast", "status", "off"]
+      "description": "band keeps the latest turn in a dim row above the prompt, with no plugin-name prefix; log adds a dim transcript line (Claude Code prefixes it with the plugin name); toast shows a short pop-up; status keeps it in the status line; off shows nothing but still counts.",
+      "default": "band",
+      "options": ["band", "log", "toast", "status", "off"]
     },
     "tokens": {
       "type": "string",
