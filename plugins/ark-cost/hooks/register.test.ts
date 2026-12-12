@@ -171,6 +171,41 @@ test(
 
     const row = await ui.find({ type: 'Text', text: /本轮 ¥1\.40/ })
     expect(row?.text).toContain('累计 ¥1.40')
+    expect(row?.text).toContain('入 1.00M')
+    expect(row?.text).toContain('缓存 0')
+    expect(row?.text).toContain('出 100.0k')
+    await ui.unmount()
+  },
+)
+
+test(
+  'band 模式在关闭 token 明细时只显示金额和模型',
+  { options: { display: 'band', tokens: 'off' } },
+  async ($, on) => {
+    on('turn.complete', () => ({ text: 'ok' }))
+    on('clock.now', () => ({ value: IDLE }))
+
+    await $.turn.complete(turn('t-band-off'))
+
+    const ui = await $.ui.mount({
+      plugin: 'ark-cost',
+      component: 'AbovePrompt',
+      surface: 'terminal',
+      props: {
+        hasSurvey: false,
+        isCollapsed: false,
+        isWorking: false,
+        maxRows: 2,
+        bodyColumns: 80,
+        scroll: { offset: 0, bodyRows: 2 },
+        view: {},
+      },
+    })
+
+    const row = await ui.find({ type: 'Text', text: /本轮 ¥1\.40/ })
+    expect(row?.text).toContain('deepseek-v4-1-flash')
+    expect(row?.text).not.toContain('入 ')
+    expect(row?.text).not.toContain('出 ')
     await ui.unmount()
   },
 )

@@ -11,15 +11,16 @@ finishes inside a DeepSeek-V4.1-Flash peak window is priced at the peak rate
 even when the rest of the turn is idle; the economy edition keeps the 20%
 discount. This matches pay-as-you-go and over-quota postpaid billing, which are
 the same list prices. By default it keeps the latest turn in a dim row above the
-prompt, with no plugin-name prefix:
+prompt, with no plugin-name prefix and the turn's input, cache and output token
+counts when token details are on:
 
 ```
-本轮 ¥0.0123 ｜ 累计 ¥0.4567 ｜ deepseek-v4-1-flash
+本轮 ¥0.0123 ｜ 累计 ¥0.4567 ｜ deepseek-v4-1-flash（入 12.3k · 缓存 45.6k · 出 789）
 ```
 
-`display: log` instead appends a dim transcript line with the full token
-breakdown; Claude Code prefixes every plugin `$.ui.log` row with the plugin's
-name (`ark-cost: 本轮 …`), and the plugin cannot turn that label off.
+`display: log` instead appends a dim transcript line with the same breakdown;
+Claude Code prefixes every plugin `$.ui.log` row with the plugin's name
+(`ark-cost: 本轮 …`), and the plugin cannot turn that label off.
 
 Subagents' turns count toward the session total but do not print their own line.
 Unknown models show their token counts and are not counted.

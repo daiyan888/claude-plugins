@@ -120,28 +120,32 @@ function emit($: EngineInterface, text: string): void {
   }
 }
 
+/** Input, cache and output counts, or nothing when token details are off. */
+function tokenDetails(usage: UsageLike): string {
+  if (!showTokens) {
+    return ''
+  }
+
+  const l = currentLang()
+  const cached = usage.cache_read_input_tokens + usage.cache_creation_input_tokens
+
+  return t(
+    l,
+    `（入 ${formatTokens(usage.input_tokens)} · 缓存 ${formatTokens(cached)} · 出 ${formatTokens(usage.output_tokens)}）`,
+    ` (in ${formatTokens(usage.input_tokens)} · cache ${formatTokens(cached)} · out ${formatTokens(usage.output_tokens)})`,
+  )
+}
+
 function turnLine(
   cny: number,
   model: string,
-  usage: {
-    input_tokens: number
-    output_tokens: number
-    cache_read_input_tokens: number
-    cache_creation_input_tokens: number
-  },
+  usage: UsageLike,
   accumulated: number,
   isPriced: boolean,
 ): string {
   const l = currentLang()
   const name = displayModel(model)
-  const cached = usage.cache_read_input_tokens + usage.cache_creation_input_tokens
-  const tokens = showTokens
-    ? t(
-        l,
-        `（入 ${formatTokens(usage.input_tokens)} · 缓存 ${formatTokens(cached)} · 出 ${formatTokens(usage.output_tokens)}）`,
-        ` (in ${formatTokens(usage.input_tokens)} · cache ${formatTokens(cached)} · out ${formatTokens(usage.output_tokens)})`,
-      )
-    : ''
+  const tokens = tokenDetails(usage)
   const spent = isPriced ? formatYuan(cny) : t(l, '未收录', 'not priced')
   const summed = showTotal
     ? t(l, ` ｜ 累计 ${formatYuan(accumulated)}`, ` | total ${formatYuan(accumulated)}`)
@@ -154,10 +158,14 @@ function turnLine(
   )
 }
 
-/** The compact line for the row above the prompt: no token details. */
+/**
+ * The line for the row above the prompt. It carries token details too, so the
+ * `tokens` option means the same thing in every display.
+ */
 function bandLine(
   cny: number,
   model: string,
+  usage: UsageLike,
   accumulated: number,
   isPriced: boolean,
 ): string {
@@ -166,11 +174,12 @@ function bandLine(
   const summed = showTotal
     ? t(l, ` ｜ 累计 ${formatYuan(accumulated)}`, ` | total ${formatYuan(accumulated)}`)
     : ''
+  const tokens = tokenDetails(usage)
 
   return t(
     l,
-    `本轮 ${spent}${summed} ｜ ${displayModel(model)}`,
-    `This turn ${spent}${summed} | ${displayModel(model)}`,
+    `本轮 ${spent}${summed} ｜ ${displayModel(model)}${tokens}`,
+    `This turn ${spent}${summed} | ${displayModel(model)}${tokens}`,
   )
 }
 
@@ -380,7 +389,7 @@ export const register: Register = (on, options) => {
     last = { cny, model, at, priced: isPriced }
     const shown =
       display === 'band'
-        ? bandLine(cny, model, accumulated, isPriced)
+        ? bandLine(cny, model, usage, accumulated, isPriced)
         : turnLine(cny, model, usage, accumulated, isPriced)
     emit($, shown)
 
