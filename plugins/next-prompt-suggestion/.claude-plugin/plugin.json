@@ -1,6 +1,6 @@
 {
   "name": "next-prompt-suggestion",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Guesses the user's next prompt after each completed turn: dim text that Tab accepts, or the draft itself.",
   "author": {
     "name": "daiyan888"
@@ -12,7 +12,10 @@
       "title": "How the guess appears",
       "description": "suggest shows the guess dim in the prompt box: Tab (or the right arrow) puts it in the box as the draft, and Enter alone sends nothing. fill writes it into the box as the draft straight away: read it before pressing Enter.",
       "default": "suggest",
-      "options": ["suggest", "fill"]
+      "options": [
+        "suggest",
+        "fill"
+      ]
     },
     "model": {
       "type": "string",
@@ -25,7 +28,11 @@
       "title": "Guessing effort",
       "description": "How hard the guessing model thinks. high gives better guesses and takes longer; low is quickest.",
       "default": "high",
-      "options": ["low", "medium", "high"]
+      "options": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "waitingText": {
       "type": "string",

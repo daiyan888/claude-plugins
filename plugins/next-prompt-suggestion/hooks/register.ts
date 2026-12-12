@@ -479,7 +479,7 @@ export const register: Register = (on, options) => {
   })
 
   // The rows above the prompt box: the waiting one, then the one holding the other candidates.
-  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (activeTurnId === null || e.props.hasSurvey || e.props.isCollapsed) return next(e)
 
     const { Box, Text, Button } = $.ui.resolve(e)
@@ -487,8 +487,12 @@ export const register: Register = (on, options) => {
     if (waiting) {
       const line = waitingLine(waitingTextOption, lang)
       if (line === '') return next(e)
+      // Read the rest first, so a plugin loaded below (e.g. ark-cost's row) draws too.
+      const rest = await next(e)
       const row = h(Box, null, h(Text, { dimColor: true }, line))
-      return row !== null && typeof row === 'object' ? row : next(e)
+      if (row === null || typeof row !== 'object') return rest
+      const composed = h(Box, { flexDirection: 'column' }, rest, row)
+      return composed !== null && typeof composed === 'object' ? composed : row
     }
 
     if (fills || rowDone || offer.length === 0) return next(e)
@@ -515,8 +519,12 @@ export const register: Register = (on, options) => {
         onPress: () => void regenerate($),
       }),
     )
+    // Read the rest first, so a plugin loaded below (e.g. ark-cost's row) draws too.
+    const rest = await next(e)
     const row = h(Box, { flexDirection: 'row', gap: 2 }, ...children)
-    return row !== null && typeof row === 'object' ? row : next(e)
+    if (row === null || typeof row !== 'object') return rest
+    const composed = h(Box, { flexDirection: 'column' }, rest, row)
+    return composed !== null && typeof composed === 'object' ? composed : row
   })
 
   on('turn.complete', ($, e, next) => {
