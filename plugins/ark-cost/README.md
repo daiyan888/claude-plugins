@@ -22,7 +22,7 @@ Unknown models show their token counts and are not counted.
 In Claude Code:
 
 ```
-/plugin marketplace add daiyan888/next-prompt-suggestion
+/plugin marketplace add daiyan888/claude-plugins
 /plugin install ark-cost@daiyan888
 ```
 
