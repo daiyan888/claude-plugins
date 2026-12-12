@@ -1,6 +1,6 @@
 {
   "name": "next-prompt-suggestion",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Guesses the user's next prompt after each completed turn: dim text that Tab accepts, or the draft itself.",
   "author": {
     "name": "daiyan888"

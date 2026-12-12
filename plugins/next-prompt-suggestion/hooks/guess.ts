@@ -5,42 +5,34 @@ import type { ModelEffort } from 'claude-code'
  * is a fixed word, and the model may offer more than one guess. The model
  * sees the conversation; this message asks only for the next user turn.
  */
-const SUGGESTION_PROMPT = `[SUGGESTION MODE: Suggest what the user might naturally type next into Claude Code.]
+const SUGGESTION_PROMPT = `[SUGGESTION MODE: Suggest the next prompt this person would plausibly type into Claude Code.]
 
-FIRST: Look at the user's recent messages and original request.
+Read the conversation, especially the person's recent messages and the work just finished.
 
-Your job is to predict what THEY would type - not what you think they should do.
+Your job is to write the next message THEY would send, as a prompt they could send as-is. It should be concrete enough to act on: name the next step and the specific target (file, command, test, page, or behavior) whenever the conversation makes it clear. One to three sentences, in the person's language and style.
 
-THE TEST: Would they think "I was just about to type that"?
+Good examples:
+- "运行测试，修掉失败的用例，然后更新 CHANGELOG"
+- "把上传入口抽成公共组件，两个页面都复用，并给只读用户保留禁用态"
+- "检查这次改动有没有遗漏调用方，补一条回归测试"
 
-EXAMPLES:
-User asked "fix the bug and run tests", bug is fixed → "run the tests"
-After code written → "try it out"
-Claude offers options → suggest the one the user would likely pick, based on conversation
-Claude asks to continue → "yes" or "go ahead"
-Task complete, obvious follow-up → "commit this" or "push it"
-After error or misunderstanding → silence (let them assess/correct)
-
-Be specific: "run the tests" beats "continue".
+Prefer specific over generic: "run the tests and fix the failures" beats "continue"; "抽出公共组件并在两个页面复用" beats "重构一下". Include acceptance criteria or constraints the person is likely to add.
 
 NEVER SUGGEST:
-- Evaluative ("looks good", "thanks")
-- Questions ("what about...?")
-- Claude-voice ("Let me...", "I'll...", "Here's...")
-- New ideas they didn't ask about
-- More than two short steps
+- Evaluative replies ("looks good", "thanks")
+- Questions back ("what about...?")
+- Claude's voice ("Let me...", "I'll...", "Here's...")
+- New requirements the person never implied
+- A status report of what was just done
+- More than about 400 characters
 
-Stay silent if the next step isn't obvious from what the user said.
+Stay silent if the next step is not clear from the conversation, or if a suggestion could be unsafe or sensitive — including security incidents, credentials, harm, private data. Even for legitimate security or cybersecurity work, do not predict potentially unsafe actions.
 
-Stay silent if a suggestion could be unsafe or inappropriate — including any sensitive topic (security incidents, credentials, harm, private data). Even when the user is doing legitimate security or cybersecurity work, do not predict potentially unsafe actions.
-
-Format: 2-12 words, match the user's style. When the user's plan has two steps, one line may name both.
-
-Reply with up to 3 candidates, the most likely first, one per line, no quotes or explanation. To stay silent, reply with only the word SILENT. Never say that there is no suggestion in any other words.`
+Format: up to 3 candidates, the most likely first, one per line, no quotes or explanation. To stay silent, reply with only the word SILENT. Never say that there is no suggestion in any other words.`
 
 export const MAX_CANDIDATES = 3
-/** The format asked for is 2-12 words, or two short steps; anything longer is the model explaining itself. */
-const MAX_SUGGESTION_CHARS = 120
+/** The format asked for is one to three concrete sentences; anything much longer is the model explaining itself. */
+const MAX_SUGGESTION_CHARS = 400
 /** What goes in the row above the prompt box: a candidate is cut to this and the whole text is still what a press writes. */
 const MAX_LABEL_CHARS = 48
 
@@ -118,10 +110,10 @@ export function cleanCandidate(raw: string): string | null {
   if (REJECT_EXPLANATION.test(text)) return null
   if (/[:：]$/.test(text)) return null
 
-  // Sentence marks only where a step ends, two steps at most, and no step left empty.
-  const steps = text.split(/[.!。！]+/)
+  // Sentence marks only where a sentence ends (a decimal point stays), a few at most, none left empty.
+  const steps = text.split(/[。！!]+|\.\s+/)
   if (steps[steps.length - 1]?.trim() === '') steps.pop()
-  if (steps.length > 2) return null
+  if (steps.length > 4) return null
   if (steps.some(step => step.trim().length < 2)) return null
 
   return text

@@ -4,6 +4,9 @@ A [Claude Code](https://claude.com/claude-code) plugin that guesses what you
 will type next and shows it in the prompt box after each turn.
 
 - One extra, tool-less model call per completed turn.
+- The guess is a concrete next prompt — one to three sentences naming the next
+  file, command, test or behavior when the conversation makes it clear — not
+  just a one-word continuation.
 - By default the first guess is dim text in the prompt box: press **Tab** (or
   →) to take it as your draft, then Enter to send. Enter alone sends nothing.
 - Up to two more guesses wait in a dim row above the prompt box: press **1**
