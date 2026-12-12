@@ -7,6 +7,7 @@ import {
   formatTokens,
   formatYuan,
   isPeakBeijing,
+  type UsageLike,
 } from './pricing'
 import { languageOf, t, type Lang } from './text'
 
@@ -27,6 +28,59 @@ let recentUser: string[] = []
 /** Off for this session alone by `/ark-cost off`; costs still accumulate. */
 let sessionOff = false
 let last = { cny: 0, model: '', at: 0, priced: true }
+
+/** Per-turn totals recorded request by request, so each keeps its own band and model. */
+type StepTotal = {
+  cny: number
+  isPriced: boolean
+  model: string
+  input: number
+  output: number
+  cacheRead: number
+  cacheCreation: number
+  at: number
+  steps: number
+}
+
+const stepTotals = new Map<string, StepTotal>()
+
+function recordStep(
+  turnId: string,
+  usage: {
+    model: string
+    input_tokens: number
+    output_tokens: number
+    cache_read_input_tokens: number
+    cache_creation_input_tokens: number
+  },
+  cny: number,
+  isPriced: boolean,
+  at: number,
+): void {
+  const old = stepTotals.get(turnId)
+  const next: StepTotal = {
+    cny: (old?.cny ?? 0) + (isPriced ? cny : 0),
+    isPriced: (old?.isPriced ?? false) || isPriced,
+    model: usage.model,
+    input: (old?.input ?? 0) + usage.input_tokens,
+    output: (old?.output ?? 0) + usage.output_tokens,
+    cacheRead: (old?.cacheRead ?? 0) + usage.cache_read_input_tokens,
+    cacheCreation: (old?.cacheCreation ?? 0) + usage.cache_creation_input_tokens,
+    at,
+    steps: (old?.steps ?? 0) + 1,
+  }
+
+  stepTotals.set(turnId, next)
+
+  // 未正常结束的轮次不会清理，给这张表一个上限。
+  if (stepTotals.size > 200) {
+    const oldest = stepTotals.keys().next().value
+
+    if (oldest !== undefined) {
+      stepTotals.delete(oldest)
+    }
+  }
+}
 
 function currentLang(): Lang {
   return languageOption === 'auto' ? lang : languageOption
@@ -206,23 +260,69 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // 每个模型请求按它自己的完成时间与模型计价，而不是整轮按回合结束时间。
+  on('turn.step', async function* ($, e, next) {
+    const stream = next(e)
+
+    for await (const chunk of stream) {
+      yield chunk
+    }
+
+    try {
+      const result = await stream.result
+
+      if (result.usage !== null) {
+        const at = await $.clock.now()
+        const cost = estimateCost(result.usage.model, result.usage, at)
+        recordStep(e.turnId, result.usage, cost.cny, cost.isPriced, at)
+      }
+
+      return result
+    } catch {
+      // 外层提前关闭流时没有结果可记。
+      return
+    }
+  })
+
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    const usage = e.usage
+    const recorded = stepTotals.get(e.turnId)
+    stepTotals.delete(e.turnId)
 
-    if (usage === undefined) {
+    let usage: UsageLike
+    let cny: number
+    let isPriced: boolean
+    let at: number
+    let model: string
+
+    if (recorded !== undefined && recorded.steps > 0) {
+      usage = {
+        input_tokens: recorded.input,
+        output_tokens: recorded.output,
+        cache_read_input_tokens: recorded.cacheRead,
+        cache_creation_input_tokens: recorded.cacheCreation,
+      }
+      cny = recorded.cny
+      isPriced = recorded.isPriced
+      at = recorded.at
+      model = recorded.model
+    } else if (e.usage !== undefined) {
+      at = await $.clock.now()
+      const cost = estimateCost(e.usage.model, e.usage, at)
+      usage = e.usage
+      cny = cost.cny
+      isPriced = cost.isPriced
+      model = e.usage.model
+    } else {
       return result
     }
 
-    const now = await $.clock.now()
-    const cost = estimateCost(usage.model, usage, now)
-
     // 子代理的回合：计入累计，但不单独刷屏。
     if (e.agentId !== undefined) {
-      if (cost.isPriced) {
-        await update($, total, old => old + cost.cny)
+      if (isPriced) {
+        await update($, total, old => old + cny)
         $.ui.log(
-          `ark-cost ${t(currentLang(), '子代理', 'subagent')}: ${formatYuan(cost.cny)} (${displayModel(usage.model)})`,
+          `ark-cost ${t(currentLang(), '子代理', 'subagent')}: ${formatYuan(cny)} (${displayModel(model)})`,
           { to: 'debug' },
         )
       }
@@ -230,13 +330,13 @@ export const register: Register = (on, options) => {
       return result
     }
 
-    if (cost.isPriced) {
-      await update($, total, old => old + cost.cny)
+    if (isPriced) {
+      await update($, total, old => old + cny)
     }
 
     const accumulated = await read($, total)
-    last = { cny: cost.cny, model: usage.model, at: now, priced: cost.isPriced }
-    emit($, turnLine(cost.cny, usage.model, usage, accumulated, cost.isPriced))
+    last = { cny, model, at, priced: isPriced }
+    emit($, turnLine(cny, model, usage, accumulated, isPriced))
 
     return result
   })

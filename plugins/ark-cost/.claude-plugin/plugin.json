@@ -1,6 +1,6 @@
 {
   "name": "ark-cost",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shows what each turn costs on Volcengine Ark, priced from the Ark price list, with a session total.",
   "author": {
     "name": "daiyan888"

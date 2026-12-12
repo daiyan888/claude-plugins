@@ -18,6 +18,7 @@ const turn = (turnId: string) => ({
 })
 
 const IDLE = Date.parse('2026-12-14T20:00:00+08:00')
+const PEAK = Date.parse('2026-12-14T10:00:00+08:00')
 
 test('每轮结束追加一行费用，并把本轮计入累计', async ($, on) => {
   on('turn.complete', () => ({ text: 'ok' }))
@@ -94,3 +95,43 @@ test(
     expect(lines.length).toBe(0)
   },
 )
+
+test('每个请求按自己的完成时间计价，而不是整轮按回合结束时间', async ($, on) => {
+  const times = [PEAK, IDLE]
+  on('clock.now', () => ({ value: times.shift() ?? IDLE }))
+  on('turn.step', async function* (_, e) {
+    return {
+      turnId: e.turnId,
+      index: e.index,
+      answer: '',
+      toolUses: [],
+      stopReason: 'end_turn' as const,
+      usage: USAGE,
+    }
+  })
+  on('turn.complete', () => ({ text: 'ok' }))
+
+  const lines: string[] = []
+  on('ui.log', (_, e) => {
+    lines.push(e.text)
+    return { value: undefined }
+  })
+
+  for (const index of [0, 1]) {
+    const stream = $.turn.step({
+      turnId: 't-steps',
+      index,
+      model: 'deepseek-v4.1-flash',
+      messageCount: index + 1,
+    })
+    for await (const _chunk of stream) {
+      // 只为把流读到底，让 result 落地。
+    }
+  }
+
+  await $.turn.complete(turn('t-steps'))
+
+  expect(lines.length).toBe(1)
+  expect(lines[0]).toContain('本轮 ¥4.20')
+  expect(lines[0]).toContain('累计 ¥4.20')
+})

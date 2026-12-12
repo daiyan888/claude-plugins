@@ -3,12 +3,14 @@
 A Claude Code plugin that tells you what each turn costs on Volcengine Ark
 (火山方舟), priced from the Ark price list.
 
-After each completed turn it reads the API usage the turn reported — input,
-cache-read, cache-creation and output tokens, and the model id that answered —
-and prices it against the Ark list in CNY per million tokens. DeepSeek-V4.1-Flash
-uses its peak/idle windows (Beijing weekdays 09:00–12:00 and 14:00–18:00) and its
-economy edition keeps the 20% discount. By default it adds a dim line to the
-transcript:
+After each completed turn it reads the API usage of every model request in that
+turn — input, cache-read, cache-creation and output tokens, the model id that
+answered, and the moment the request finished — and prices each request
+separately against the Ark list in CNY per million tokens. A request that
+finishes inside a DeepSeek-V4.1-Flash peak window is priced at the peak rate
+even when the rest of the turn is idle; the economy edition keeps the 20%
+discount. This matches pay-as-you-go and over-quota postpaid billing, which are
+the same list prices. By default it adds a dim line to the transcript:
 
 ```
 费用：本轮 ¥0.0123 ｜ 累计 ¥0.4567 ｜ deepseek-v4-1-flash（入 12.3k · 缓存 45.6k · 出 0.8k）
@@ -35,8 +37,8 @@ session.
 ## 已知口径
 
 - 累计从插件在当前会话启用后开始计数，启用前的历史轮次不计入。
-- 一轮内多次模型请求按回合结束时间判断高峰/空闲；跨边界的那一轮可能取错时段。
-- 一轮内切换过模型时，整轮按最后一个响应的模型单价计价。
+- 每个模型请求按自己的完成时间和模型单价计价；只有插件重载打断的轮次才回退到回合结束时间一次计价。
+- 金额是按量价目表的实际计费口径（含超额后付费）；Agent Plan 套餐内消耗的是 AFP，不折算成人民币。
 - 缓存写入按输入价计费；缓存存储费（0.017 元/M token/小时）忽略不计。
 - 豆包 2.0 系列按输入长度分段；输入超过 256K 时按最高档计费。
 - 价目表已覆盖 `deepseek-v4.1-flash`（标准/经济）、`deepseek-v4-flash`、
