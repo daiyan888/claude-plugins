@@ -30,8 +30,8 @@ run.sh size [PATHS...] [--top N] [--metric auto|source|dist] [--width N]
             [--title TEXT] [--exclude NAME]
 ```
 
-- Default paths: every immediate child of `apps/`, `packages/` or `pkgs/`
-  (whichever exists first); otherwise immediate children of the current directory.
+- Default paths: every immediate child of each existing `apps/`, `packages/`
+  and `pkgs/`; otherwise immediate children of the current directory.
 - `auto`: `dist` only if every selected package has a `dist/` directory, else
   `source`.
 - `source` excludes `node_modules`, `.git`, `dist`, `build`, `out`, `coverage`,

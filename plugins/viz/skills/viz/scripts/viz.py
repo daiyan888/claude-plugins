@@ -120,14 +120,19 @@ def cmd_commits(args: argparse.Namespace) -> None:
 
 
 def discover_packages() -> list[Path]:
+    found: list[Path] = []
     for parent in ("apps", "packages", "pkgs"):
         root = Path(parent)
         if root.is_dir():
-            found = sorted(
-                d for d in root.iterdir() if d.is_dir() and not d.name.startswith(".")
+            found.extend(
+                sorted(
+                    d
+                    for d in root.iterdir()
+                    if d.is_dir() and not d.name.startswith(".")
+                )
             )
-            if found:
-                return found
+    if found:
+        return found
     return sorted(
         d
         for d in Path(".").iterdir()

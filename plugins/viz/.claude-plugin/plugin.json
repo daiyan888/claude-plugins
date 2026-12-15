@@ -1,6 +1,6 @@
 {
   "name": "viz",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Terminal charts and diagrams: commit trends, package sizes, and Mermaid flowcharts.",
   "author": {
     "name": "daiyan888"
