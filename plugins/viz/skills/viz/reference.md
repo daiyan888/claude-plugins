@@ -57,6 +57,8 @@ run.sh lines --file CSV [--x-col N] [--width N] [--height N]
   series. All values must be numeric.
 - Renders with `uniplot.plot_to_string(..., lines=True, character_set="braille",
   legend_labels=[...])`. Multiple series get a legend.
+- Prints a per-series `min/max/last` line after the chart so the series can be
+  identified even when ANSI colors are stripped.
 - `--color` keeps ANSI colors; the default strips them for the transcript.
 
 ## Bars

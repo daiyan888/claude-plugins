@@ -55,6 +55,8 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/viz/scripts/run.sh" <command> [options]
   x axis and the rest are series; without it, every column is a series and x is
   the row index. Output is a uniplot braille chart with a legend. Add `--color`
   when the user will view it in their own terminal; the default strips ANSI.
+  The script prints a `min/max/last` line per series after the chart; use that
+  to identify each line, not its vertical position.
 
 - **Stacked or vertical bars** — the user has a CSV of labels and multiple
   values per label:

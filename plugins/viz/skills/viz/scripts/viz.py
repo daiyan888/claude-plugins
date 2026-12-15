@@ -334,6 +334,12 @@ def cmd_lines(args: argparse.Namespace) -> None:
     )
     print(chart if args.color else strip_ansi(chart))
     print(f"{len(labels)} series: {', '.join(labels)} | {len(data)} points")
+    print(
+        " | ".join(
+            f"{label}: min {min(values):g}, max {max(values):g}, last {values[-1]:g}"
+            for label, values in zip(labels, series)
+        )
+    )
 
 
 def cmd_bars(args: argparse.Namespace) -> None:
