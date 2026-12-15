@@ -1,7 +1,7 @@
 ---
 name: viz
-description: Render terminal charts and diagrams. Use when the user asks for a commit trend, package or bundle size comparison, or a Chinese Mermaid flowchart rendered in the terminal. Defaults are uniplot for commit trends, termgraph for package sizes, and mermaid-ascii for flowcharts.
-argument-hint: [commits|size|flow] [options]
+description: Render terminal charts and diagrams. Use when the user asks for a commit trend, package or bundle size comparison, a multi-series line chart from CSV data, stacked or vertical bars, or a Chinese Mermaid flowchart rendered in the terminal. Defaults are uniplot for line charts, termgraph for bars, and mermaid-ascii for flowcharts.
+argument-hint: [commits|size|lines|bars|flow] [options]
 allowed-tools: Bash Read
 ---
 
@@ -40,7 +40,34 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/viz/scripts/run.sh" <command> [options]
   repository. Pass explicit paths to override. `--metric auto` uses built
   `dist/` sizes only when every discovered package has one, otherwise source
   sizes; force either with `--metric dist` or `--metric source`. Output is a
-  termgraph bar chart in KB or MB, largest first.
+  termgraph bar chart in KB or MB, largest first. Add `--vertical` for vertical
+  bars (termgraph uses `--width` as the chart height there; keep it around 20
+  to fit the terminal).
+
+- **Multi-series line** — the user has a CSV of two or more series and wants
+  them on one chart:
+
+  ```bash
+  bash "${CLAUDE_PLUGIN_ROOT}/skills/viz/scripts/run.sh" lines --file data.csv --x-col 0
+  ```
+
+  The CSV's first row is the header. With `--x-col 0`, the first column is the
+  x axis and the rest are series; without it, every column is a series and x is
+  the row index. Output is a uniplot braille chart with a legend. Add `--color`
+  when the user will view it in their own terminal; the default strips ANSI.
+
+- **Stacked or vertical bars** — the user has a CSV of labels and multiple
+  values per label:
+
+  ```bash
+  bash "${CLAUDE_PLUGIN_ROOT}/skills/viz/scripts/run.sh" bars --file data.csv --stacked
+  bash "${CLAUDE_PLUGIN_ROOT}/skills/viz/scripts/run.sh" bars --file data.csv --vertical
+  ```
+
+  The first column is the label; the remaining columns are series. `--stacked`
+  and `--vertical` cannot be combined. For `--vertical`, termgraph uses
+  `--width` as the chart height, so pass something like `--width 20`. Use
+  `--suffix MB` for units and `--color` for terminal viewing.
 
 - **Flowchart** — the user supplies Mermaid source and wants it visible in the
   terminal, especially with Chinese labels:
@@ -59,11 +86,13 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/viz/scripts/run.sh" <command> [options]
 
 - Show the command's stdout as a code block. Don't paraphrase or redraw it.
 - The runner strips ANSI color codes from chart output so it reads correctly in
-  the transcript. For `commits` and `size`, you may mention that the user can
-  rerun the same command in their own terminal for color; `flow` has no color.
+  the transcript. For `commits`, `size`, `lines`, and `bars`, you may mention
+  that the user can rerun the same command with `--color` in their own terminal;
+  `flow` has no color.
 - If the runner reports missing Python packages or `mermaid-ascii`, run
   `bash "${CLAUDE_PLUGIN_ROOT}/skills/viz/scripts/setup.sh"` once, then retry.
 - For Mermaid source that is already in the conversation, write it to a temp
   file first, then pass `--file`.
-- Do not use this skill for numeric charts that need many series or styling;
-  these commands cover one trend line and one ranked bar chart only.
+- Pie charts, multi-page dashboards, and image/SVG/PNG export are out of scope
+  for this skill; use a chart MCP such as `antvis/mcp-server-chart` or
+  `diagram-design` for those.

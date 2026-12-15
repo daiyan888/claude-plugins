@@ -30,7 +30,7 @@ Or in one step on Claude Code 2.1.275 or later:
 |---|---|
 | [next-prompt-suggestion](plugins/next-prompt-suggestion/) | Guesses your next prompt after each completed turn: dim text that Tab accepts, or the draft itself. |
 | [ark-cost](plugins/ark-cost/) | Shows what each turn costs on Volcengine Ark, priced from the Ark price list, with a session total. |
-| [viz](plugins/viz/) | Terminal charts: commit trends with uniplot, package sizes with termgraph, and Mermaid flowcharts with mermaid-ascii. |
+| [viz](plugins/viz/) | Terminal charts: commit trends and multi-series lines with uniplot, package sizes and stacked/vertical bars with termgraph, Mermaid flowcharts with mermaid-ascii. |
 
 ## Development
 

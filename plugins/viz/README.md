@@ -1,11 +1,13 @@
 # viz
 
-A Claude Code skill for terminal-native charts. Three subcommands:
+A Claude Code skill for terminal-native charts. Five subcommands:
 
 | Command | Tool | What it shows |
 |---|---|---|
 | `commits` | [uniplot](https://github.com/olavolav/uniplot) | Daily commit count for the last N days, as a braille line chart |
-| `size` | [termgraph](https://github.com/mkaz/termgraph) | Ranked package sizes, as a horizontal bar chart |
+| `size` | [termgraph](https://github.com/mkaz/termgraph) | Ranked package sizes, as bars (horizontal or `--vertical`) |
+| `lines` | [uniplot](https://github.com/olavolav/uniplot) | One or more CSV series on a single braille chart with a legend |
+| `bars` | [termgraph](https://github.com/mkaz/termgraph) | CSV labels and series as stacked or vertical bars |
 | `flow` | [mermaid-ascii](https://github.com/AlexanderGrooff/mermaid-ascii) | Mermaid source as a terminal diagram, with correct CJK alignment |
 
 ## Install
@@ -22,6 +24,10 @@ the bare `/viz` when no other command owns that name.
 ```bash
 /viz commits --days 14
 /viz size --top 12
+/viz size --top 8 --vertical --width 20
+/viz lines --file series.csv --x-col 0
+/viz bars --file composition.csv --stacked
+/viz bars --file composition.csv --vertical --width 20
 /viz flow --file diagram.mmd
 ```
 
@@ -46,6 +52,12 @@ already on `PATH`, it is left alone.
   override. `auto` uses `dist/` only when every package has one, otherwise
   source size. `source` excludes `node_modules`, `.git`, `dist`, `build`, `out`,
   `coverage`, `.next`, `.turbo`, and `.cache`.
+- `lines` expects a CSV with a header row. `--x-col 0` uses the first column as
+  x and the rest as series; without it, every column is a series and x is the
+  row index. `--color` keeps ANSI colors for terminal viewing.
+- `bars` treats the first CSV column as the label and the rest as series.
+  `--stacked` and `--vertical` are mutually exclusive. For `--vertical`,
+  termgraph uses `--width` as the chart height, so keep it around 20.
 - `flow` passes Chinese/Unicode output through; use `--ascii` if the terminal
   font misaligns box-drawing glyphs. `--max-width` is advisory: mermaid-ascii
   warns when the graph cannot fit.

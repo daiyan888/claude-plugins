@@ -27,7 +27,7 @@ run.sh commits [--repo PATH] [--days N] [--width N] [--height N] [--title TEXT]
 
 ```bash
 run.sh size [PATHS...] [--top N] [--metric auto|source|dist] [--width N]
-            [--title TEXT] [--exclude NAME]
+            [--vertical] [--title TEXT] [--exclude NAME]
 ```
 
 - Default paths: every immediate child of each existing `apps/`, `packages/`
@@ -39,7 +39,40 @@ run.sh size [PATHS...] [--top N] [--metric auto|source|dist] [--width N]
 - `dist` measures only `dist/`, skipping packages that have none.
 - Values are shown in KB or MB depending on the largest package.
 - Renders with termgraph: `termgraph <file> --width N --title ... --suffix " MB"`.
+- `--vertical` switches to termgraph's vertical chart; there `--width` is the
+  chart height, so use a small value such as 20.
 - ANSI color codes are stripped before stdout so the transcript stays aligned.
+
+## Lines
+
+```bash
+run.sh lines --file CSV [--x-col N] [--width N] [--height N]
+            [--title TEXT] [--color]
+```
+
+- The CSV's first row is the header. The delimiter is sniffed (comma, tab, or
+  semicolon). Comment lines starting with `#` and blank lines are ignored.
+- Without `--x-col`, every column is a series and x is the row index.
+- With `--x-col N`, column N is the x axis and the remaining columns are
+  series. All values must be numeric.
+- Renders with `uniplot.plot_to_string(..., lines=True, character_set="braille",
+  legend_labels=[...])`. Multiple series get a legend.
+- `--color` keeps ANSI colors; the default strips them for the transcript.
+
+## Bars
+
+```bash
+run.sh bars --file CSV [--stacked | --vertical] [--width N]
+            [--title TEXT] [--suffix TEXT] [--color]
+```
+
+- The first column is the label; the remaining columns are series.
+- `--stacked` passes `--stacked` to termgraph; `--vertical` passes `--vertical`.
+  They cannot be combined.
+- For `--vertical`, termgraph uses `--width` as the chart height, so keep it
+  around 20.
+- `--suffix` adds a unit (for example `MB`) and normalizes its spacing.
+- `--color` keeps ANSI colors; the default strips them.
 
 ## Flow
 
@@ -63,7 +96,7 @@ run.sh flow [--file PATH] [--ascii] [--max-width N]
 
 ## Limits
 
-- One trend line and one ranked bar chart only; this is not a general plotting
-  library.
+- Terminal text only. Pie charts and image/SVG/PNG export are out of scope; use
+  a chart MCP such as `antvis/mcp-server-chart` or `diagram-design` for those.
 - Package sizes are on-disk bytes, not compressed tarball or registry size.
 - Wide Mermaid diagrams stay wide; `--max-width` cannot reflow a graph.
