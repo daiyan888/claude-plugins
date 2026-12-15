@@ -16,6 +16,12 @@
       "source": "./plugins/ark-cost",
       "description": "Shows what each turn costs on Volcengine Ark, priced from the Ark price list, with a session total.",
       "license": "MIT"
+    },
+    {
+      "name": "viz",
+      "source": "./plugins/viz",
+      "description": "Terminal charts and diagrams: commit trends, package sizes, and Mermaid flowcharts.",
+      "license": "MIT"
     }
   ]
 }
